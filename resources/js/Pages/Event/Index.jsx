@@ -3,7 +3,7 @@ import { Head, Link, useForm, router } from '@inertiajs/react';
 import { Calendar, Clock, MapPin, ChevronRight, X, Trash2 } from 'lucide-react';
 
 export default function EventIndex({ auth, events, tab = 'upcoming' }) {
-    const allowedEmails = ['anandazhou09@gmail.com', 'idabagusadhya@gmail.com', 'abiseka33@gmail.com', 'setiawan18221@gmail.com'];
+    const allowedEmails = ['anandazhou09@gmail.com', 'idabagusadhya@gmail.com', 'abiseka33@gmail.com', 'setiawan18221@gmail.com', 'adiinugrahaa99@gmail.com'];
     const isAdmin = auth?.user?.email && allowedEmails.includes(auth.user.email.toLowerCase());
 
     const [isModalOpen, setIsModalOpen] = useState(false);

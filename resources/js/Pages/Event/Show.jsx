@@ -8,7 +8,7 @@ import SessionResultGraphic from '../../Components/SessionResultGraphic';
 
 export default function EventShow({ event, participants, eventPhotos = [] }) {
     const { auth } = usePage().props;
-    const allowedEmails = ['anandazhou09@gmail.com', 'idabagusadhya@gmail.com', 'abiseka33@gmail.com', 'setiawan18221@gmail.com'];
+    const allowedEmails = ['anandazhou09@gmail.com', 'idabagusadhya@gmail.com', 'abiseka33@gmail.com', 'setiawan18221@gmail.com', 'adiinugrahaa99@gmail.com'];
     const isAdmin = auth?.user?.email && allowedEmails.includes(auth.user.email.toLowerCase());
 
     const [isQrModalOpen, setIsQrModalOpen] = useState(false);

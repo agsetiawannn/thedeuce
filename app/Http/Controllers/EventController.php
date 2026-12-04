@@ -40,7 +40,8 @@ class EventController extends Controller
             'anandazhou09@gmail.com', 
             'idabagusadhya@gmail.com', 
             'abiseka33@gmail.com', 
-            'setiawan18221@gmail.com'
+            'setiawan18221@gmail.com',
+            'adiinugrahaa99@gmail.com'
         ];
         return in_array(strtolower($user->email), $allowed);
     }
