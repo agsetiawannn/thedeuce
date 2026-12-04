@@ -29,6 +29,7 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
 
     // Photo upload/download states
     const [isUploading, setIsUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState('');
     const [isPhotoFrameModalOpen, setIsPhotoFrameModalOpen] = useState(false);
     const [selectedPhoto, setSelectedPhoto] = useState(null);
     const [selectedFrame, setSelectedFrame] = useState(1);
@@ -227,27 +228,89 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
         link.click();
     };
 
-    // Photo upload handler
-    const handlePhotoUpload = (e) => {
-        const files = e.target.files;
-        if (!files || files.length === 0) return;
+    // Photo upload handler (sequential per-file upload to avoid proxy body-size limits and show exact errors)
+    const getCookie = (name) => {
+        const match = document.cookie.match(new RegExp('(^|;\\s*)(' + name + ')=([^;]*)'));
+        return match ? decodeURIComponent(match[3]) : '';
+    };
 
+    const handlePhotoUpload = async (e) => {
+        const fileList = e.target.files;
+        if (!fileList || fileList.length === 0) return;
+
+        const files = Array.from(fileList);
         setIsUploading(true);
-        const formData = new FormData();
-        Array.from(files).forEach(f => formData.append('photos[]', f));
+        const failed = [];
+        let uploadedCount = 0;
 
-        router.post(`/events/${event.event_id}/photos`, formData, {
-            preserveScroll: true,
-            forceFormData: true,
-            onSuccess: () => {
-                setIsUploading(false);
-                if (photoInputRef.current) photoInputRef.current.value = '';
-            },
-            onError: () => {
-                setIsUploading(false);
-                alert('Upload failed.');
+        try {
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                setUploadProgress(files.length > 1 ? `(${i + 1}/${files.length})` : '');
+
+                const formData = new FormData();
+                formData.append('photos[]', file);
+
+                const headers = {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                };
+                const xsrfToken = getCookie('XSRF-TOKEN');
+                if (xsrfToken) {
+                    headers['X-XSRF-TOKEN'] = xsrfToken;
+                } else if (csrfMeta) {
+                    headers['X-CSRF-TOKEN'] = csrfMeta;
+                }
+
+                try {
+                    const res = await fetch(`/events/${event.event_id}/photos`, {
+                        method: 'POST',
+                        headers,
+                        body: formData,
+                        credentials: 'same-origin',
+                    });
+
+                    if (res.ok) {
+                        uploadedCount++;
+                    } else if (res.status === 419) {
+                        failed.push(`${file.name}: Sesi habis (419). Silakan refresh halaman lalu coba lagi.`);
+                        break;
+                    } else if (res.status === 413) {
+                        failed.push(`${file.name}: Ukuran file terlalu besar untuk server (413).`);
+                    } else {
+                        let msg = `HTTP ${res.status}`;
+                        try {
+                            const data = await res.json();
+                            if (data?.errors) {
+                                const firstErr = Object.values(data.errors).flat()[0];
+                                if (firstErr) msg = firstErr;
+                            } else if (data?.message) {
+                                msg = data.message;
+                            }
+                        } catch (_) {}
+                        failed.push(`${file.name}: ${msg}`);
+                    }
+                } catch (networkErr) {
+                    failed.push(`${file.name}: Koneksi terputus saat upload.`);
+                }
             }
-        });
+
+            if (uploadedCount > 0) {
+                router.reload({ only: ['eventPhotos'], preserveScroll: true });
+            }
+
+            if (failed.length > 0) {
+                alert(`Gagal upload ${failed.length} foto:\n${failed.join('\n')}`);
+            }
+        } finally {
+            setIsUploading(false);
+            setUploadProgress('');
+            if (photoInputRef.current) {
+                photoInputRef.current.value = '';
+            }
+        }
     };
 
     const handleDeletePhoto = (photoId) => {
@@ -786,12 +849,13 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                                     [generate QR]
                                                 </button>
                                                 <button 
+                                                    type="button"
                                                     onClick={() => photoInputRef.current?.click()}
                                                     disabled={isUploading}
                                                     className="bg-[#30453d] hover:bg-[#3d564d] text-[#dfd6c5] border border-white/20 text-[10px] font-medium py-2.5 px-2 rounded-lg text-center shadow-sm flex-1 truncate flex items-center justify-center space-x-1 disabled:opacity-50 transition-colors"
                                                 >
                                                     <Camera size={13} className="shrink-0" />
-                                                    <span>{isUploading ? 'Uploading...' : '[upload foto]'}</span>
+                                                    <span>{isUploading ? `Uploading ${uploadProgress}`.trim() : '[upload foto]'}</span>
                                                 </button>
                                                 {checkedInCount > 0 ? (
                                                     <button 
@@ -804,14 +868,6 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                                     <div className="flex-1"></div>
                                                 )}
                                             </div>
-                                            <input 
-                                                ref={photoInputRef}
-                                                type="file" 
-                                                accept="image/*" 
-                                                multiple 
-                                                className="hidden" 
-                                                onChange={handlePhotoUpload}
-                                            />
                                         </div>
                                     ) : (
                                         <>
@@ -828,12 +884,13 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                             </div>
                                             <div className="flex items-center justify-between gap-2 mt-2">
                                                 <button 
+                                                    type="button"
                                                     onClick={() => photoInputRef.current?.click()}
                                                     disabled={isUploading}
                                                     className="bg-[#30453d] hover:bg-[#3d564d] text-[#dfd6c5] border border-white/20 text-[10px] font-medium py-2 px-3 rounded-lg text-center shadow-sm flex-1 truncate flex items-center justify-center space-x-1.5 disabled:opacity-50"
                                                 >
                                                     <Camera size={13} />
-                                                    <span>{isUploading ? 'Uploading...' : '[upload foto]'}</span>
+                                                    <span>{isUploading ? `Uploading ${uploadProgress}`.trim() : '[upload foto]'}</span>
                                                 </button>
                                                 {checkedInCount > 0 && (
                                                     <button 
@@ -844,14 +901,6 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                                     </button>
                                                 )}
                                             </div>
-                                            <input 
-                                                ref={photoInputRef}
-                                                type="file" 
-                                                accept="image/*" 
-                                                multiple 
-                                                className="hidden" 
-                                                onChange={handlePhotoUpload}
-                                            />
                                         </>
                                     )}
                                 </div>
@@ -1029,21 +1078,14 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                         {isAdmin && (
                             <div className="mt-3 flex justify-center">
                                 <button 
+                                    type="button"
                                     onClick={() => photoInputRef.current?.click()}
                                     disabled={isUploading}
-                                    className="text-[#dfd6c5]/70 hover:text-[#dfd6c5] text-[11px] font-medium flex items-center space-x-1.5 transition-colors"
+                                    className="text-[#dfd6c5]/70 hover:text-[#dfd6c5] text-[11px] font-medium flex items-center space-x-1.5 transition-colors disabled:opacity-50"
                                 >
                                     <Camera size={13} />
-                                    <span>{isUploading ? 'Uploading...' : '[+ upload foto event]'}</span>
+                                    <span>{isUploading ? `Uploading ${uploadProgress}...`.trim() : '[+ upload foto event]'}</span>
                                 </button>
-                                <input 
-                                    ref={photoInputRef}
-                                    type="file" 
-                                    accept="image/*" 
-                                    multiple 
-                                    className="hidden" 
-                                    onChange={handlePhotoUpload}
-                                />
                             </div>
                         )}
 
@@ -1094,12 +1136,13 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                         </div>
                         {isAdmin && (
                             <button
+                                type="button"
                                 onClick={() => photoInputRef.current?.click()}
                                 disabled={isUploading}
-                                className="text-[#dfd6c5]/80 hover:text-[#dfd6c5] text-[11px] font-medium flex items-center space-x-1 transition-colors"
+                                className="text-[#dfd6c5]/80 hover:text-[#dfd6c5] text-[11px] font-medium flex items-center space-x-1 transition-colors disabled:opacity-50"
                             >
                                 <Camera size={13} />
-                                <span>{isUploading ? 'Uploading...' : '+ Upload Foto'}</span>
+                                <span>{isUploading ? `Uploading ${uploadProgress}...`.trim() : '+ Upload Foto'}</span>
                             </button>
                         )}
                     </h3>
@@ -1131,6 +1174,18 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                         ))}
                     </div>
                 </div>
+            )}
+
+            {/* Single persistent file input for admin photo uploads (visually hidden, never display:none) */}
+            {isAdmin && (
+                <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*,.heic,.heif,.avif"
+                    multiple
+                    className="sr-only"
+                    onChange={handlePhotoUpload}
+                />
             )}
 
             {/* Footer */}
