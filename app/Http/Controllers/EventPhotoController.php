@@ -54,14 +54,18 @@ class EventPhotoController extends Controller
 
             // Convert HEIC/HEIF/AVIF to high-quality JPEG so all browsers & canvas can display it,
             // while keeping JPEG/PNG/WEBP 100% raw & uncompressed.
-            if (in_array($origExt, ['heic', 'heif', 'avif']) && extension_loaded('imagick')) {
+            if (in_array($origExt, ['heic', 'heif', 'avif']) && extension_loaded('imagick') && class_exists('Imagick')) {
                 try {
-                    $imagick = new \Imagick($photo->getRealPath());
+                    $imagickClass = 'Imagick';
+                    /** @var object $imagick */
+                    $imagick = new $imagickClass($photo->getRealPath());
                     if (method_exists($imagick, 'autoOrient')) {
                         $imagick->autoOrient();
                     }
                     $imagick->setImageFormat('jpeg');
-                    $imagick->setImageCompression(\Imagick::COMPRESSION_JPEG);
+                    if (defined('Imagick::COMPRESSION_JPEG')) {
+                        $imagick->setImageCompression(constant('Imagick::COMPRESSION_JPEG'));
+                    }
                     $imagick->setImageCompressionQuality(100);
 
                     $filename = $baseName . '.jpg';

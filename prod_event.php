@@ -195,6 +195,7 @@ class EventController extends Controller
                     'diff' => isset($place['diff']) ? (int)$place['diff'] : 0,
                 ]);
 
+                if ($finish) {
                     $member = \App\Models\Member::where('member_id', $result->member_id)->first();
                     if ($member) {
                         if ($cp > 0) {
