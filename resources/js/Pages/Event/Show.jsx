@@ -334,10 +334,33 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
     const loadImg = (url) => new Promise((resolve) => {
         const im = new window.Image();
         im.crossOrigin = 'anonymous';
-        im.onload = () => resolve(im);
+        im.onload = async () => {
+            if (typeof im.decode === 'function') {
+                await im.decode().catch(() => {});
+            }
+            resolve(im);
+        };
         im.onerror = () => resolve(null);
         im.src = url;
     });
+
+    // Native vector Path2D for Podium Gold/Silver/Bronze Club icon (immune to Safari SVG linearGradient canvas bugs)
+    const PODIUM_CLUB_PATH_D = 'M7.67395 10.4305C7.44197 10.3438 7.20277 10.2717 6.9575 10.2155C6.73729 10.1649 6.51217 10.1272 6.28299 10.103C6.0842 10.0821 5.88234 10.0713 5.67796 10.0713C2.54211 10.0713 0 12.6027 0 15.7254C0 18.848 2.54211 21.3795 5.67796 21.3795C7.63408 21.3795 9.35915 20.3944 10.3803 18.8954C10.6026 18.569 10.7915 18.2183 10.9422 17.8481C10.9616 17.8466 10.9812 17.8457 11.001 17.8457C11.393 17.8457 11.7108 18.1621 11.7108 18.5524L11.7107 18.5634V19.3964C11.4595 22.2371 10.0832 24.3528 8.01624 25.3734H17.3572C15.3097 24.3625 13.7021 22.1413 13.6748 19.3964V18.6837C13.6668 18.6413 13.6626 18.5973 13.6626 18.5524C13.6626 18.1621 13.9803 17.8457 14.3723 17.8457C14.3921 17.8457 14.4118 17.8466 14.4311 17.8481C15.2741 19.919 17.3135 21.3795 19.6954 21.3795C22.8312 21.3795 25.3734 18.848 25.3734 15.7254C25.3734 12.6027 22.8312 10.0713 19.6954 10.0713C18.8416 10.0713 18.0316 10.259 17.3052 10.5953C17.2745 10.5993 17.2431 10.6014 17.2113 10.6014C16.8193 10.6014 16.5016 10.2849 16.5016 9.89463L16.5017 9.87565L16.5019 9.87177L16.5026 9.85684L16.503 9.84926L16.5032 9.84563L16.5033 9.84313L16.5042 9.83372L16.5055 9.81948L16.5071 9.80706L16.5083 9.79749L16.5104 9.78231L16.5108 9.7798L16.5119 9.7737L16.5134 9.76527C16.5147 9.75844 16.5161 9.75163 16.5175 9.74485C17.601 8.71521 18.2759 7.26319 18.2759 5.65407C18.2759 2.53138 15.7338 0 12.598 0C9.46212 0 6.92001 2.53138 6.92001 5.65407C6.92001 7.26319 7.59499 8.71521 8.67838 9.74485C8.68883 9.79309 8.69437 9.84321 8.69437 9.89463C8.69437 10.256 8.42199 10.5541 8.0705 10.5963L8.0617 10.5922L8.04375 10.584C7.99115 10.5599 7.93814 10.5367 7.88469 10.5142C7.85408 10.5014 7.82337 10.4888 7.7925 10.4765C7.75319 10.4607 7.71368 10.4454 7.67395 10.4305Z';
+
+    const drawPodiumClubIcon = (ctx, x, y, size, endColor) => {
+        ctx.save();
+        ctx.translate(x, y);
+        const s = size / 25.3734;
+        ctx.scale(s, s);
+        const grad = ctx.createLinearGradient(0, 30.2511, 25.1966, -3.70357);
+        grad.addColorStop(0, '#EEEEEE');
+        grad.addColorStop(0.517456, endColor);
+        grad.addColorStop(1, endColor);
+        ctx.fillStyle = grad;
+        const p = new Path2D(PODIUM_CLUB_PATH_D);
+        ctx.fill(p, 'evenodd');
+        ctx.restore();
+    };
 
     // Shared drawFrame function for canvas preview & download matching Figma nodes 48-117 & 48-87
     const drawFrame = async (canvas, userImg, frameNum, scale = 1) => {
@@ -402,11 +425,8 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
 
         if (frameNum === 1) {
             // Frame 1: Today's Podium (node 51-111)
-            const [whiteClub, goldClub, silverClub, bronzeClub, tdcLogo] = await Promise.all([
+            const [whiteClub, tdcLogo] = await Promise.all([
                 loadImg('/img/frames/frame1_white_club.svg'),
-                loadImg('/img/frames/frame1_gold_club.svg'),
-                loadImg('/img/frames/frame1_silver_club.svg'),
-                loadImg('/img/frames/frame1_bronze_club.svg'),
                 loadImg('/img/frames/frame1_tdc_logo.svg'),
             ]);
 
@@ -460,9 +480,9 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
             const sortedResults = participants ? [...participants].sort((a, b) => (a.finish || 99) - (b.finish || 99)) : [];
             const top3 = [sortedResults[0] || null, sortedResults[1] || null, sortedResults[2] || null];
             const barConfigs = [
-                { bg: 'rgba(13, 49, 39, 0.85)', text: '#ffffff', club: goldClub, y: 483.1, iconX: 76.4 },
-                { bg: 'rgba(242, 237, 227, 0.85)', text: '#17211d', club: silverClub, y: 557.1, iconX: 76.0 },
-                { bg: 'rgba(242, 237, 227, 0.85)', text: '#17211d', club: bronzeClub, y: 631.1, iconX: 76.0 },
+                { bg: 'rgba(13, 49, 39, 0.85)', text: '#ffffff', clubColor: '#BA9B1E', y: 483.1, iconX: 76.4 },
+                { bg: 'rgba(242, 237, 227, 0.85)', text: '#17211d', clubColor: '#737373', y: 557.1, iconX: 76.0 },
+                { bg: 'rgba(242, 237, 227, 0.85)', text: '#17211d', clubColor: '#A26848', y: 631.1, iconX: 76.0 },
             ];
 
             barConfigs.forEach((cfg, idx) => {
@@ -471,10 +491,8 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                 roundRect(ctx, 49, cfg.y, 982, 61, 30.5);
                 ctx.fill();
 
-                // Club icon
-                if (cfg.club) {
-                    ctx.drawImage(cfg.club, cfg.iconX, cfg.y + 17.8, 25.4, 25.4);
-                }
+                // Club icon drawn directly with Canvas2D vector Path2D + LinearGradient
+                drawPodiumClubIcon(ctx, cfg.iconX, cfg.y + 17.8, 25.4, cfg.clubColor);
 
                 if (r) {
                     // Set textBaseline to middle for perfect vertical centering inside the 61px pill bar
@@ -515,61 +533,18 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
             ctx.fillText("THE DEUCE CLUB", 712.4, 1774);
 
         } else {
-            // Frame 2: TDC Classic (node 24-53)
-            const [deuceLogo, line1, line2, clubSmall] = await Promise.all([
-                loadImg('/img/frames/frame2_deuce_logo.svg'),
-                loadImg('/img/frames/frame2_line1.svg'),
-                loadImg('/img/frames/frame2_line2.svg'),
+            // Frame 2: TDC Classic (using official public/img/full_logo.png for top branding)
+            const [fullLogo, clubSmall] = await Promise.all([
+                loadImg('/img/full_logo.png'),
                 loadImg('/img/frames/frame2_club_small.svg'),
             ]);
 
-            // Top Logo
-            if (deuceLogo) {
-                ctx.drawImage(deuceLogo, 424.8, 240, 230.4, 230.4);
+            // Top Logo using public/img/full_logo.png (cropped to non-transparent bounds 848x998 inside 1080x1080)
+            if (fullLogo) {
+                const logoH = 382;
+                const logoW = logoH * (848 / 998);
+                ctx.drawImage(fullLogo, 115, 52, 848, 998, 540 - logoW / 2, 240, logoW, logoH);
             }
-
-            const drawSpacedText = (text, x, y, letterSpacing, align = 'center') => {
-                ctx.save();
-                ctx.textAlign = 'left';
-                let totalWidth = 0;
-                const charWidths = [];
-                for (let i = 0; i < text.length; i++) {
-                    const w = ctx.measureText(text[i]).width;
-                    charWidths.push(w);
-                    totalWidth += w;
-                    if (i < text.length - 1) totalWidth += letterSpacing;
-                }
-                let curX = align === 'center' ? x - totalWidth / 2 : (align === 'right' ? x - totalWidth : x);
-                for (let i = 0; i < text.length; i++) {
-                    ctx.fillText(text[i], curX, y);
-                    curX += charWidths[i] + letterSpacing;
-                }
-                ctx.restore();
-            };
-
-            // Flanking lines 1
-            if (line1) {
-                ctx.drawImage(line1, 435.8, 483, 207.9, 1.95);
-            }
-
-            // "THE"
-            ctx.fillStyle = '#e7dfcf';
-            ctx.font = "normal 31.2px 'Playfair Display', serif";
-            ctx.textAlign = 'center';
-            ctx.fillText("THE", 540, 488);
-
-            // "DEUCE"
-            ctx.font = "normal 62.5px 'Playfair Display', serif";
-            drawSpacedText("DEUCE", 540, 540, 24.99, 'center');
-
-            // Flanking lines 2
-            if (line2) {
-                ctx.drawImage(line2, 411.2, 595, 257.7, 1.95);
-            }
-
-            // "CLUB"
-            ctx.font = "normal 46.8px 'Playfair Display', serif";
-            drawSpacedText("CLUB", 540, 598, 5.15, 'center');
 
             // Bottom Event Info
             if (clubSmall) {
@@ -617,9 +592,18 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
             const img = new window.Image();
             img.crossOrigin = 'anonymous';
             img.onload = async () => {
-                if (isMounted && framedCanvasRef.current) {
-                    await drawFrame(framedCanvasRef.current, img, selectedFrame, 1);
+                if (typeof img.decode === 'function') {
+                    await img.decode().catch(() => {});
                 }
+                if (!isMounted || !framedCanvasRef.current) return;
+                const tmpCanvas = document.createElement('canvas');
+                await drawFrame(tmpCanvas, img, selectedFrame, 1);
+                if (!isMounted || !framedCanvasRef.current) return;
+                const target = framedCanvasRef.current;
+                target.width = tmpCanvas.width;
+                target.height = tmpCanvas.height;
+                const tctx = target.getContext('2d');
+                if (tctx) tctx.drawImage(tmpCanvas, 0, 0);
             };
             img.src = selectedPhoto.url;
         }
