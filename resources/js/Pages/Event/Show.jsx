@@ -539,11 +539,10 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                 loadImg('/img/frames/frame2_club_small.svg'),
             ]);
 
-            // Top Logo using public/img/full_logo.png (cropped to non-transparent bounds 848x998 inside 1080x1080)
+            // Top Logo using full uncropped public/img/full_logo.png (1080x1080, immune to Safari 9-arg drawImage crop bug)
             if (fullLogo) {
-                const logoH = 382;
-                const logoW = logoH * (848 / 998);
-                ctx.drawImage(fullLogo, 115, 52, 848, 998, 540 - logoW / 2, 240, logoW, logoH);
+                const logoSize = 415;
+                ctx.drawImage(fullLogo, 540 - logoSize / 2, 220, logoSize, logoSize);
             }
 
             // Bottom Event Info
