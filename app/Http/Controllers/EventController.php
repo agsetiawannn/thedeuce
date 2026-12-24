@@ -81,13 +81,17 @@ class EventController extends Controller
         return redirect()->route('events.index');
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
         $event = Event::with(['results.member.user', 'photos'])->findOrFail($id);
+        $allMembers = $this->isAdmin($request->user())
+            ? \App\Models\Member::orderBy('name', 'asc')->get(['member_id', 'name', 'status_tier', 'lifetime_points'])
+            : [];
         
         return Inertia::render('Event/Show', [
             'event' => $event,
             'participants' => $event->results,
+            'allMembers' => $allMembers,
             'eventPhotos' => $event->photos->map(function ($photo) {
                 return [
                     'id' => $photo->id,
@@ -185,6 +189,61 @@ class EventController extends Controller
             $member->addPoints(10, 'points_checkin', $id);
 
         return redirect()->route('events.show', $id)->with('success', 'Checked in successfully!');
+    }
+
+    public function addPlayer(Request $request, $id)
+    {
+        if (!$this->isAdmin($request->user())) {
+            return redirect()->route('events.show', $id)->with('error', 'Unauthorized action.');
+        }
+
+        $event = Event::findOrFail($id);
+        if ($event->status === 'ended') {
+            return redirect()->back()->with('error', 'Cannot add player to an ended session.');
+        }
+
+        $validated = $request->validate([
+            'member_id' => 'required|string|exists:members,member_id',
+            'team' => 'nullable|integer|min:1|max:4',
+        ]);
+
+        $member = \App\Models\Member::where('member_id', $validated['member_id'])->firstOrFail();
+
+        $alreadyCheckedIn = \App\Models\Result::where('event_id', $id)
+            ->where('member_id', $member->member_id)
+            ->exists();
+
+        if ($alreadyCheckedIn) {
+            return redirect()->back()->with('error', "{$member->name} is already checked in for this event.");
+        }
+
+        $teamName = null;
+        if ($event->event_format === 'fixed_partner') {
+            $teamNum = $validated['team'] ?? null;
+            if (!$teamNum) {
+                return redirect()->back()->with('error', 'Please select a team for fixed partner event.');
+            }
+            $teamName = 'Team ' . $teamNum;
+            $teamMembersCount = \App\Models\Result::where('event_id', $id)
+                ->where('team_name', $teamName)
+                ->count();
+            if ($teamMembersCount >= 2) {
+                return redirect()->back()->with('error', "{$teamName} is already full.");
+            }
+        }
+
+        \App\Models\Result::create([
+            'event_id' => $id,
+            'member_id' => $member->member_id,
+            'name' => $member->name,
+            'result_date' => $event->event_date,
+            'event_points' => 10,
+            'team_name' => $teamName,
+        ]);
+
+        $member->addPoints(10, 'points_checkin', $id);
+
+        return redirect()->back()->with('success', "{$member->name} added successfully!");
     }
 
     public function deleteCheckin(Request $request, $id, $result_id)

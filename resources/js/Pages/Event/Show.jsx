@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Calendar, Clock, MapPin, ChevronLeft, Edit2, X, Trash2, Share2, Download, Link as LinkIcon, Camera, Image as ImageIcon } from 'lucide-react';
+import { Calendar, Clock, MapPin, ChevronLeft, Edit2, X, Trash2, Share2, Download, Link as LinkIcon, Camera, Image as ImageIcon, UserPlus, Search, Check } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import html2canvas from 'html2canvas-pro';
 import { createPortal } from 'react-dom';
 import SessionResultGraphic from '../../Components/SessionResultGraphic';
 
-export default function EventShow({ event, participants, eventPhotos = [] }) {
+export default function EventShow({ event, participants, eventPhotos = [], allMembers = [] }) {
     const { auth } = usePage().props;
     const allowedEmails = ['anandazhou09@gmail.com', 'idabagusadhya@gmail.com', 'abiseka33@gmail.com', 'setiawan18221@gmail.com', 'adiinugrahaa99@gmail.com'];
     const isAdmin = auth?.user?.email && allowedEmails.includes(auth.user.email.toLowerCase());
@@ -37,6 +37,13 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
     const [isPhotoGalleryOpen, setIsPhotoGalleryOpen] = useState(false);
     const photoInputRef = useRef(null);
     const framedCanvasRef = useRef(null);
+
+    // Admin add player from database states
+    const [isAddPlayerModalOpen, setIsAddPlayerModalOpen] = useState(false);
+    const [playerSearch, setPlayerSearch] = useState('');
+    const [selectedAddTeam, setSelectedAddTeam] = useState(1);
+    const [addingMemberId, setAddingMemberId] = useState(null);
+    const [addPlayerFeedback, setAddPlayerFeedback] = useState(null);
     
     const isFixedPartner = event?.event_format === 'fixed_partner';
     
@@ -93,6 +100,50 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                 preserveScroll: true
             });
         }
+    };
+
+    const openAddPlayerModal = (teamNum = null) => {
+        if (teamNum) {
+            setSelectedAddTeam(teamNum);
+        } else if (isFixedPartner) {
+            const firstAvailableTeam = teams.find(t => (groupedParticipants['Team ' + t]?.length || 0) < 2) || 1;
+            setSelectedAddTeam(firstAvailableTeam);
+        }
+        setAddPlayerFeedback(null);
+        setPlayerSearch('');
+        setIsAddPlayerModalOpen(true);
+    };
+
+    const handleAddPlayerFromDb = (member) => {
+        if (addingMemberId) return;
+        setAddingMemberId(member.member_id);
+        setAddPlayerFeedback(null);
+
+        router.post(
+            `/events/${event.event_id}/add-player`,
+            {
+                member_id: member.member_id,
+                team: isFixedPartner ? selectedAddTeam : null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    if (page.props.flash?.error) {
+                        setAddPlayerFeedback({ type: 'error', message: page.props.flash.error });
+                    } else {
+                        setAddPlayerFeedback({ type: 'success', message: `${member.name} ditambahkan!` });
+                        setPlayerSearch('');
+                    }
+                },
+                onError: (errors) => {
+                    const firstErr = Object.values(errors || {}).flat()[0];
+                    setAddPlayerFeedback({ type: 'error', message: firstErr || 'Gagal menambahkan player.' });
+                },
+                onFinish: () => {
+                    setAddingMemberId(null);
+                },
+            }
+        );
     };
 
     const deleteEvent = () => {
@@ -756,7 +807,19 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                 <>
                     {/* Checked In Participant Section */}
                     <div className="mb-8 relative">
-                        <h2 className="text-white text-lg font-medium mb-4">Checked In Participant</h2>
+                        <div className="flex items-center justify-between mb-4">
+                            <h2 className="text-white text-lg font-medium">Checked In Participant</h2>
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => openAddPlayerModal()}
+                                    className="bg-[#247c64]/20 hover:bg-[#247c64]/40 text-[#dfd6c5] border border-[#247c64]/60 text-[11px] font-medium px-3 py-1.5 rounded-full flex items-center space-x-1.5 transition-colors active:scale-95"
+                                >
+                                    <UserPlus size={13} />
+                                    <span>Add Player</span>
+                                </button>
+                            )}
+                        </div>
                         
                         {!isFixedPartner ? (
                             <div className="grid grid-cols-2 gap-3 mb-2">
@@ -775,9 +838,21 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                 ))}
                                 
                                 {[...Array(emptySlots)].map((_, i) => (
-                                    <div key={`empty-${i}`} className="bg-[#dfd6c5]/20 text-[#dfd6c5]/50 border border-dashed border-[#dfd6c5]/30 text-[10px] font-medium py-2 rounded-full text-center flex items-center justify-center">
-                                        [slot available]
-                                    </div>
+                                    isAdmin ? (
+                                        <button
+                                            key={`empty-${i}`}
+                                            type="button"
+                                            onClick={() => openAddPlayerModal()}
+                                            className="bg-[#dfd6c5]/20 hover:bg-[#dfd6c5]/30 text-[#dfd6c5]/70 hover:text-[#dfd6c5] border border-dashed border-[#dfd6c5]/30 text-[10px] font-medium py-2 rounded-full text-center flex items-center justify-center space-x-1 transition-colors"
+                                        >
+                                            <UserPlus size={11} />
+                                            <span>[add player]</span>
+                                        </button>
+                                    ) : (
+                                        <div key={`empty-${i}`} className="bg-[#dfd6c5]/20 text-[#dfd6c5]/50 border border-dashed border-[#dfd6c5]/30 text-[10px] font-medium py-2 rounded-full text-center flex items-center justify-center">
+                                            [slot available]
+                                        </div>
+                                    )
                                 ))}
                             </div>
                         ) : (
@@ -803,9 +878,21 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                                     </div>
                                                 ))}
                                                 {[...Array(Math.max(0, 2 - members.length))].map((_, i) => (
-                                                    <div key={`empty-${t}-${i}`} className="bg-[#dfd6c5]/10 text-[#dfd6c5]/40 border border-dashed border-[#dfd6c5]/20 text-[10px] font-medium py-1.5 rounded-full text-center flex items-center justify-center">
-                                                        [slot available]
-                                                    </div>
+                                                    isAdmin ? (
+                                                        <button
+                                                            key={`empty-${t}-${i}`}
+                                                            type="button"
+                                                            onClick={() => openAddPlayerModal(t)}
+                                                            className="bg-[#dfd6c5]/10 hover:bg-[#dfd6c5]/20 text-[#dfd6c5]/65 hover:text-[#dfd6c5] border border-dashed border-[#dfd6c5]/25 text-[10px] font-medium py-1.5 rounded-full text-center flex items-center justify-center space-x-1 transition-colors"
+                                                        >
+                                                            <UserPlus size={10} />
+                                                            <span>[add player]</span>
+                                                        </button>
+                                                    ) : (
+                                                        <div key={`empty-${t}-${i}`} className="bg-[#dfd6c5]/10 text-[#dfd6c5]/40 border border-dashed border-[#dfd6c5]/20 text-[10px] font-medium py-1.5 rounded-full text-center flex items-center justify-center">
+                                                            [slot available]
+                                                        </div>
+                                                    )
                                                 ))}
                                             </div>
                                         </div>
@@ -1482,6 +1569,146 @@ export default function EventShow({ event, participants, eventPhotos = [] }) {
                                 <span className="text-white text-[10px] text-center w-16 leading-tight font-medium">Share <br/> & Save</span>
                             </div>
 
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
+
+            {/* Admin Add Player Modal */}
+            {isAdmin && isAddPlayerModalOpen && createPortal(
+                <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+                    <div className="bg-[#0e1a15] border border-white/15 w-full max-w-[380px] rounded-3xl p-5 relative shadow-2xl max-h-[85vh] flex flex-col">
+                        <div className="flex items-center justify-between mb-4 shrink-0">
+                            <div>
+                                <h2 className="text-white text-base font-semibold">Add Player from Database</h2>
+                                <p className="text-[#dfd6c5]/60 text-[11px]">Otomatis check-in &amp; +10 CP untuk player terpilih</p>
+                            </div>
+                            <button 
+                                type="button"
+                                onClick={() => setIsAddPlayerModalOpen(false)}
+                                className="p-1.5 text-white/70 hover:text-white rounded-full hover:bg-white/10 transition-colors"
+                            >
+                                <X size={18} strokeWidth={2} />
+                            </button>
+                        </div>
+
+                        {isFixedPartner && (
+                            <div className="mb-3 shrink-0">
+                                <span className="text-[10px] uppercase tracking-wider text-[#dfd6c5]/70 block mb-1.5">Pilih Team</span>
+                                <div className="grid grid-cols-4 gap-1.5">
+                                    {teams.map(t => {
+                                        const count = groupedParticipants['Team ' + t]?.length || 0;
+                                        const isFull = count >= 2;
+                                        const isSelected = selectedAddTeam === t;
+                                        return (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                disabled={isFull}
+                                                onClick={() => setSelectedAddTeam(t)}
+                                                className={`py-1.5 px-2 rounded-xl text-[11px] font-medium border transition-colors ${
+                                                    isFull
+                                                        ? 'bg-white/5 border-white/5 text-white/25 cursor-not-allowed'
+                                                        : isSelected
+                                                            ? 'bg-[#247c64] border-[#247c64] text-white'
+                                                            : 'bg-white/5 border-white/15 text-[#dfd6c5] hover:bg-white/10'
+                                                }`}
+                                            >
+                                                T{t} ({count}/2)
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {addPlayerFeedback && (
+                            <div className={`mb-3 px-3 py-2 rounded-xl text-xs font-medium shrink-0 ${
+                                addPlayerFeedback.type === 'error'
+                                    ? 'bg-red-500/20 border border-red-500/40 text-red-200'
+                                    : 'bg-[#247c64]/30 border border-[#247c64]/60 text-[#dfd6c5]'
+                            }`}>
+                                {addPlayerFeedback.message}
+                            </div>
+                        )}
+
+                        {/* Search input */}
+                        <div className="relative mb-3 shrink-0">
+                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+                            <input
+                                type="text"
+                                value={playerSearch}
+                                onChange={(e) => setPlayerSearch(e.target.value)}
+                                placeholder="Cari nama atau ID member (cth: M0001)..."
+                                autoFocus
+                                className="w-full bg-black/40 border border-white/15 rounded-xl py-2.5 pl-9 pr-3 text-xs text-white placeholder-white/40 focus:outline-none focus:border-[#247c64]"
+                            />
+                        </div>
+
+                        {/* Member list */}
+                        <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 hide-scrollbar min-h-[200px]">
+                            {(() => {
+                                const q = playerSearch.trim().toLowerCase();
+                                const checkedInIds = new Set((participants || []).map(p => p.member_id));
+                                const filtered = (allMembers || []).filter(m => {
+                                    if (!q) return true;
+                                    return (m.name && m.name.toLowerCase().includes(q)) ||
+                                           (m.member_id && m.member_id.toLowerCase().includes(q));
+                                });
+
+                                if (filtered.length === 0) {
+                                    return (
+                                        <div className="text-center text-white/40 text-xs py-8">
+                                            Player tidak ditemukan.
+                                        </div>
+                                    );
+                                }
+
+                                return filtered.slice(0, 60).map(member => {
+                                    const isCheckedIn = checkedInIds.has(member.member_id);
+                                    const isThisAdding = addingMemberId === member.member_id;
+                                    const teamFull = isFixedPartner && ((groupedParticipants['Team ' + selectedAddTeam]?.length || 0) >= 2);
+                                    const disabled = isCheckedIn || !!addingMemberId || teamFull;
+
+                                    return (
+                                        <div
+                                            key={member.member_id}
+                                            className={`flex items-center justify-between px-3 py-2 rounded-xl border transition-colors ${
+                                                isCheckedIn
+                                                    ? 'bg-white/5 border-white/5 opacity-55'
+                                                    : 'bg-white/5 border-white/10 hover:bg-white/10'
+                                            }`}
+                                        >
+                                            <div className="min-w-0 pr-2">
+                                                <div className="text-white text-xs font-medium truncate">{member.name}</div>
+                                                <div className="text-[10px] text-[#dfd6c5]/60 flex items-center space-x-2">
+                                                    <span>{member.member_id}</span>
+                                                    <span>•</span>
+                                                    <span>{member.status_tier}</span>
+                                                    <span>•</span>
+                                                    <span>{member.lifetime_points} CP</span>
+                                                </div>
+                                            </div>
+                                            {isCheckedIn ? (
+                                                <span className="text-[10px] font-medium text-[#247c64] bg-[#247c64]/15 border border-[#247c64]/30 px-2.5 py-1 rounded-full flex items-center space-x-1 shrink-0">
+                                                    <Check size={10} />
+                                                    <span>Checked in</span>
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={disabled}
+                                                    onClick={() => handleAddPlayerFromDb(member)}
+                                                    className="bg-[#247c64] hover:bg-[#1e6854] disabled:opacity-40 text-white text-[10px] font-semibold px-3 py-1.5 rounded-full shrink-0 transition-colors"
+                                                >
+                                                    {isThisAdding ? 'Adding...' : '+ Add'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                });
+                            })()}
                         </div>
                     </div>
                 </div>,

@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/events/{id}', [EventController::class, 'show'])->name('events.show');
     Route::delete('/events/{id}', [EventController::class, 'destroy'])->name('events.destroy');
     Route::match(['get', 'post'], '/events/{id}/checkin', [EventController::class, 'checkin'])->name('events.checkin');
+    Route::post('/events/{id}/add-player', [EventController::class, 'addPlayer'])->name('events.addPlayer');
     Route::delete('/events/{id}/checkin/{result_id}', [EventController::class, 'deleteCheckin'])->name('events.checkin.delete');
     Route::post('/events/{id}/end', [EventController::class, 'endSession'])->name('events.endSession');
     Route::put('/events/{id}/result', [EventController::class, 'updateResult'])->name('events.updateResult');
